@@ -2,7 +2,6 @@ package httpx
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 )
 
@@ -19,6 +18,7 @@ var (
 	validationError     = codeStruct{Value: "validation_error"}
 	internalServerError = codeStruct{Value: "internal_server_error"}
 	statusConflict      = codeStruct{Value: "field_conflict"}
+	unauthorized        = codeStruct{Value: "unauthorized"}
 )
 
 func InvalidID() codeStruct {
@@ -40,6 +40,9 @@ func InternalServerError() codeStruct {
 }
 func StatusConflict() codeStruct {
 	return statusConflict
+}
+func Unauthorized() codeStruct {
+	return unauthorized
 }
 
 type errorEnvelope struct {
@@ -65,7 +68,6 @@ func Error(w http.ResponseWriter, statusCode int, errorMessage string, code code
 
 func ValidatorError(w http.ResponseWriter, statusCode int, errorMessage string, code codeStruct, field string) {
 	w.Header().Set("Content-Type", "application/json")
-	fmt.Println("statusCode", statusCode)
 	w.WriteHeader(statusCode)
 	error := errorEnvelope{
 		Error: errorPayload{

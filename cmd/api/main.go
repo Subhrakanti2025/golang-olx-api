@@ -15,6 +15,8 @@ import (
 )
 
 func main() {
+	// "password":"Subhra@123" for all users
+
 	// why w is not pointer and why r is pointer
 
 	cfg := config.MustLoad()
@@ -31,14 +33,18 @@ func main() {
 	slog.SetDefault(logger)
 	mux := http.NewServeMux()
 	lh := handlers.NewDbConstructor(db, logger)
-	usr := handlers.NewDbConstructorForAuth(db, logger)
-	mux.HandleFunc("GET /healthz", handlers.Health)
-	mux.HandleFunc("GET /listing", lh.List)
-	mux.HandleFunc("DELETE /listing/{id}", lh.DeleteList)
-	mux.HandleFunc("POST /listing", lh.CreateList)
-	mux.HandleFunc("POST /user", usr.CreateUser)
-	fmt.Println("Running")
+	usr := handlers.NewDbConstructorForAuth(db, logger, cfg.SecretKey)
 	handler := middleware.RequestId(mux)
+	authMiddleWare := middleware.AuthenticationMiddleware(logger, cfg.SecretKey)
+	mux.HandleFunc("GET /healthz", handlers.Health)
+	mux.HandleFunc("POST /register", usr.CreateUser)
+	mux.HandleFunc("POST /login", usr.SignIn)
+	mux.HandleFunc("GET /listing", lh.List)
+	mux.Handle("DELETE /listing/{id}", authMiddleWare(http.HandlerFunc((lh.DeleteList))))
+	mux.Handle("POST /listing", authMiddleWare(http.HandlerFunc(lh.CreateList)))
+	mux.Handle("GET /user-listing", authMiddleWare(http.HandlerFunc(lh.UserListing)))
+	fmt.Println("Running...")
+
 	srv := http.Server{
 		Addr:         ":" + cfg.Port,
 		Handler:      handler,

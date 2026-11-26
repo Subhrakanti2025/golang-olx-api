@@ -76,6 +76,7 @@ func (db dbStruct) List(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
+	defer rows.Close()
 	list := []listing{}
 	for rows.Next() {
 		var l listing
@@ -114,17 +115,24 @@ func (db dbStruct) DeleteList(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-// read mass assigment
+// read mass assignment
 
 func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	contextId := middleware.GetRequestId(ctx)
+
+	userId, ok := middleware.GetUserIdFromMiddleWare(ctx)
+	if !ok {
+		db.logger.Error("error", "request id", contextId, "error", "User id not found within context")
+		httpx.Error(w, http.StatusBadRequest, "Something went wrong", httpx.InternalServerError())
+		return
+	}
 	var list CreateListingRequest
 	var res SendRequestForCreateListing
 	err := json.NewDecoder(r.Body).Decode(&list)
 	if err != nil {
-		db.logger.Error("error", "resquest id", contextId, "error", err)
-		httpx.Error(w, http.StatusBadRequest, "Invlid JSON", httpx.BadRequest())
+		db.logger.Error("error", "request id", contextId, "error", err)
+		httpx.Error(w, http.StatusBadRequest, "Invalid JSON", httpx.BadRequest())
 		return
 	}
 	if err := list.Validator(); err != nil {
@@ -134,13 +142,13 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 		httpx.ValidatorError(w, http.StatusUnprocessableEntity, err.Error(), httpx.ValidationError(), validatorErr.Field)
 		return
 	}
-	row := db.db.QueryRowContext(ctx, `INSERT INTO listing (title,description,price,city) 
-	VALUES ($1,$2,$3,$4) 
-	RETURNING id`, list.Title, list.Description, list.Price, list.City)
+	row := db.db.QueryRowContext(ctx, `INSERT INTO listing (title,description,price,city,user_id) 
+	VALUES ($1,$2,$3,$4,$5) 
+	RETURNING id`, list.Title, list.Description, list.Price, list.City, userId)
 
 	scanErr := row.Scan(&res.Id)
 	if scanErr != nil {
-		db.logger.Error("error", "resquest id", contextId, "error", scanErr)
+		db.logger.Error("error", "request id", contextId, "error", scanErr)
 		httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.ListingNotFound())
 		return
 	}
@@ -148,5 +156,47 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 	if err := json.NewEncoder(w).Encode(res); err != nil {
 		db.logger.Error("failed to encode response", "error", err)
+	}
+}
+
+func (db dbStruct) UserListing(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	requestId := middleware.GetRequestId(ctx)
+	userId, ok := middleware.GetUserIdFromMiddleWare(ctx)
+	if !ok {
+		db.logger.Error("error", "request id", requestId, "userId", "Correct user id not found")
+		httpx.Error(w, http.StatusBadRequest, "Authorization issue", httpx.BadRequest())
+		return
+	}
+
+	rows, err := db.db.QueryContext(ctx, `SELECT id, title, description, price, city, created_at 
+	FROM listing WHERE user_id = $1`, userId)
+	if err != nil {
+		db.logger.Error("error", "request id", requestId, "error", err)
+		httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.InternalServerError())
+		return
+	}
+	defer rows.Close()
+	var listByUser []listing
+	for rows.Next() {
+		var list listing
+		err := rows.Scan(&list.Id, &list.Title, &list.Description, &list.Price, &list.City, &list.CreatedAt)
+		if err != nil {
+			db.logger.Error("error", "request id", requestId, "error", err)
+			httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.InternalServerError())
+			return
+		}
+		listByUser = append(listByUser, list)
+	}
+	if rows.Err() != nil {
+		db.logger.Error("error", "request id", requestId, "error", err)
+		httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.InternalServerError())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+
+	w.WriteHeader(http.StatusOK)
+	if parseErr := json.NewEncoder(w).Encode(listByUser); parseErr != nil {
+		db.logger.Error("failed to parse", "error", parseErr)
 	}
 }

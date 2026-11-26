@@ -10,6 +10,7 @@ type Config struct {
 	Port        string
 	Env         string
 	DatabaseUrl string
+	SecretKey   string
 }
 
 func MustLoad() *Config {
@@ -29,10 +30,17 @@ func MustLoad() *Config {
 		panic("DATABASE URL not configured")
 	}
 
+	secretKey := os.Getenv("SECRET_KEY")
+
+	if secretKey == "" {
+		panic("Secret key not found")
+	}
+
 	cfg := Config{
 		Port:        port,
 		Env:         env,
 		DatabaseUrl: dbUrl,
+		SecretKey:   secretKey,
 	}
 	return &cfg
 }

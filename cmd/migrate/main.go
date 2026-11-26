@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"os"
 	"strconv"
@@ -13,7 +12,6 @@ import (
 )
 
 func main() {
-	fmt.Println("runnign migration", os.Args)
 
 	// Check whether the user provided a migration command.
 	// Example: up, down, or force.
@@ -40,7 +38,6 @@ func main() {
 	// It applies database changes that have not yet been executed.
 	// Example: go run ./cmd/migrate/main.go up
 	case "up":
-		fmt.Println("migration up")
 		if err := m.Up(); err != nil {
 			log.Fatal("migration up error", err)
 		}
@@ -50,7 +47,6 @@ func main() {
 	// m.Steps(-1) means execute one DOWN migration.
 	// Example: go run ./cmd/migrate/main.go down
 	case "down":
-		fmt.Println("migration down")
 		if err := m.Steps(-1); err != nil {
 			log.Fatal("migration down error", err)
 		}
@@ -68,7 +64,6 @@ func main() {
 		if len(os.Args) < 3 {
 			log.Fatal("Mention migration version, example: force <version>")
 		}
-		fmt.Println("migration force", os.Args[2])
 		version, err := strconv.Atoi(os.Args[2])
 		if err != nil {
 			log.Fatal("Invalid migration version")

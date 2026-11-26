@@ -1,6 +1,10 @@
 package handlers
 
-import "fmt"
+import (
+	"fmt"
+	"net/mail"
+	"time"
+)
 
 type UserStruct struct {
 	Name     string `json:"name"`
@@ -8,7 +12,7 @@ type UserStruct struct {
 	Password string `json:"password"`
 }
 
-type UserInsertResposne struct {
+type UserInsertResponse struct {
 	Id string `json:"id"`
 }
 
@@ -40,6 +44,29 @@ func (usr UserStruct) AuthValidate() error {
 		return &AuthValidatorErr{
 			Field:   "Email",
 			Message: "Please provide 8 character password",
+		}
+	}
+
+	return nil
+}
+
+type SigninRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+type SignInResponse struct {
+	Token     string    `json:"token"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+func (signUsr SigninRequest) SignInValidate() error {
+
+	_, err := mail.ParseAddress(signUsr.Email)
+	if err != nil {
+		return &AuthValidatorErr{
+			Field:   "Email",
+			Message: "Please provide correct email",
 		}
 	}
 
