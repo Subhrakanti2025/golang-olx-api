@@ -3,6 +3,8 @@ package storage
 import (
 	"context"
 	"fmt"
+	"log"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -16,7 +18,7 @@ type StoreClient struct {
 }
 
 type StorageCfg struct {
-	AccessKeyId     string `json:"accessKeyId"`
+	AccessKeyId     string
 	AccessKeySecret string
 	AccountId       string
 	BucketName      string
@@ -40,4 +42,19 @@ func StorageConfig(ctx context.Context, cfg StorageCfg) (*StoreClient, error) {
 		presignClient: presignClient,
 	}
 	return &storageInfo, nil
+}
+
+func (c *StoreClient) StoreClient(context context.Context, cfg StorageCfg, key string, contentType string, expiryTime time.Duration, contentLength int64) {
+	presignResult, err := c.presignClient.PresignPutObject(context, &s3.PutObjectInput{
+		Bucket:        aws.String(cfg.BucketName),
+		Key:           aws.String(key),
+		ContentType:   aws.String(contentType),
+		ContentLength: aws.Int64(contentLength),
+	}, s3.WithPresignExpires(expiryTime))
+
+	if err != nil {
+		log.Fatal("Could not process image")
+	}
+
+	return presignResult.URL, nil
 }

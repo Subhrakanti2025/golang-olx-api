@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"fmt"
+	"time"
 	"uuid"
 )
 
 const MaxFiles = 10
 const fileSize = 5 * 1024
 const user = "user"
+const PreSignExpiry time.Duration = 15 * time.Minute
 
 var imageExtension = map[string]string{
 	"image/png":  "png",
