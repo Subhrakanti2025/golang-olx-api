@@ -2,8 +2,7 @@ package handlers
 
 import (
 	"fmt"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 const MaxFiles = 10
@@ -17,6 +16,6 @@ var imageExtension = map[string]string{
 }
 
 func generateUploadKey(userId uuid.UUID, imgExt string) string {
-	id := uuid.NewString()
+	id := uuid.New()
 	return fmt.Sprintf("%s/%s/%s.%s", user, userId, id, imgExt)
 }
