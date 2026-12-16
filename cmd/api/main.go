@@ -35,10 +35,10 @@ func main() {
 	slog.SetDefault(logger)
 	mux := http.NewServeMux()
 	storageCfg := storage.StorageCfg{
-		AccessKeyId:     "",
-		AccessKeySecret: "",
-		AccountId:       "",
-		BucketName:      "",
+		AccessKeyId:     cfg.AccessKey,
+		AccessKeySecret: cfg.AccessSecretId,
+		AccountId:       cfg.AccountId,
+		BucketName:      cfg.BucketName,
 	}
 	storage, err := storage.StorageConfig(context.TODO(), storageCfg)
 	if err != nil {

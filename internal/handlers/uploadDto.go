@@ -7,3 +7,6 @@ type File struct {
 type UserFiles struct {
 	Files []File `json:"file"`
 }
+
+type PreSignUrl struct {
+}

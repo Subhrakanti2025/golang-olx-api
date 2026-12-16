@@ -7,10 +7,14 @@ import (
 )
 
 type Config struct {
-	Port        string
-	Env         string
-	DatabaseUrl string
-	SecretKey   string
+	Port           string
+	Env            string
+	DatabaseUrl    string
+	SecretKey      string
+	AccessKey      string
+	AccessSecretId string
+	AccountId      string
+	BucketName     string
 }
 
 func MustLoad() *Config {
@@ -36,11 +40,39 @@ func MustLoad() *Config {
 		panic("Secret key not found")
 	}
 
+	accessKey := os.Getenv("ACCESS_KEY_ID")
+
+	if accessKey == "" {
+		panic("AccessKey key not found")
+	}
+
+	accessSecretId := os.Getenv("ACCESS_KEY_SECRET")
+
+	if accessSecretId == "" {
+		panic("Access Secret Id key not found")
+	}
+
+	accountId := os.Getenv("ACCOUNT_ID")
+
+	if accountId == "" {
+		panic("Account Id key not found")
+	}
+
+	bucketName := os.Getenv("BUCKET_NAME")
+
+	if bucketName == "" {
+		panic("Bucket Name key not found")
+	}
+
 	cfg := Config{
-		Port:        port,
-		Env:         env,
-		DatabaseUrl: dbUrl,
-		SecretKey:   secretKey,
+		Port:           port,
+		Env:            env,
+		DatabaseUrl:    dbUrl,
+		SecretKey:      secretKey,
+		AccessKey:      accessKey,
+		AccessSecretId: accessSecretId,
+		AccountId:      accountId,
+		BucketName:     bucketName,
 	}
 	return &cfg
 }

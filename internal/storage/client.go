@@ -15,6 +15,7 @@ import (
 type StoreClient struct {
 	client        *s3.Client
 	presignClient *s3.PresignClient
+	bucketName    string
 }
 
 type StorageCfg struct {
@@ -40,13 +41,14 @@ func StorageConfig(ctx context.Context, cfg StorageCfg) (*StoreClient, error) {
 	storageInfo := StoreClient{
 		client:        client,
 		presignClient: presignClient,
+		bucketName:    cfg.BucketName,
 	}
 	return &storageInfo, nil
 }
 
-func (c *StoreClient) StoreClient(context context.Context, cfg StorageCfg, key string, contentType string, expiryTime time.Duration, contentLength int64) {
+func (c *StoreClient) GeneratorPreSignUrl(context context.Context, cfg StoreClient, key string, contentType string, expiryTime time.Duration, contentLength int64) (string, error) {
 	presignResult, err := c.presignClient.PresignPutObject(context, &s3.PutObjectInput{
-		Bucket:        aws.String(cfg.BucketName),
+		Bucket:        aws.String(cfg.bucketName),
 		Key:           aws.String(key),
 		ContentType:   aws.String(contentType),
 		ContentLength: aws.Int64(contentLength),

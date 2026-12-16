@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"log/slog"
 	"net/http"
 
@@ -70,6 +71,11 @@ func (db dbStructForUpload) UploadFile(w http.ResponseWriter, r *http.Request) {
 
 		key := generateUploadKey(userId, imageExtension[v.ContentType])
 		fmt.Println("key", key)
+		preSignUrl, err := db.storage.GeneratorPreSignUrl(ctx, *db.storage, key, v.ContentType, PreSignUrlExpiry, v.SizeBytes)
+		if err != nil {
+			log.Fatal("Image processing fail")
+		}
+		fmt.Println("preSignUrl", preSignUrl)
 	}
 
 	w.Write([]byte("ok"))
