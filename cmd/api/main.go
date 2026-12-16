@@ -34,6 +34,7 @@ func main() {
 	mux := http.NewServeMux()
 	lh := handlers.NewDbConstructor(db, logger)
 	usr := handlers.NewDbConstructorForAuth(db, logger, cfg.SecretKey)
+	upload := handlers.NewDbConstructorForUpload(db, logger)
 	handler := middleware.RequestId(mux)
 	authMiddleWare := middleware.AuthenticationMiddleware(logger, cfg.SecretKey)
 	mux.HandleFunc("GET /healthz", handlers.Health)
@@ -43,6 +44,7 @@ func main() {
 	mux.Handle("DELETE /listing/{id}", authMiddleWare(http.HandlerFunc((lh.DeleteList))))
 	mux.Handle("POST /listing", authMiddleWare(http.HandlerFunc(lh.CreateList)))
 	mux.Handle("GET /user-listing", authMiddleWare(http.HandlerFunc(lh.UserListing)))
+	mux.Handle("POST /upload", authMiddleWare(http.HandlerFunc(upload.UploadFile)))
 	fmt.Println("Running...")
 
 	srv := http.Server{
