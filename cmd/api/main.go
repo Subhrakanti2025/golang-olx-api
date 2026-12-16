@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"github.com/Subhrakanti2025/golang-olx-api/internal/db"
 	"github.com/Subhrakanti2025/golang-olx-api/internal/handlers"
 	"github.com/Subhrakanti2025/golang-olx-api/internal/middleware"
+	"github.com/Subhrakanti2025/golang-olx-api/internal/storage"
 )
 
 func main() {
@@ -32,11 +34,23 @@ func main() {
 	logger := slog.New(loggerHandler)
 	slog.SetDefault(logger)
 	mux := http.NewServeMux()
+	storageCfg := storage.StorageCfg{
+		AccessKeyId:     "",
+		AccessKeySecret: "",
+		AccountId:       "",
+		BucketName:      "",
+	}
+	storage, err := storage.StorageConfig(context.TODO(), storageCfg)
+	if err != nil {
+		log.Fatal("Storage not load")
+	}
+	fmt.Println("storage", storage)
 	lh := handlers.NewDbConstructor(db, logger)
 	usr := handlers.NewDbConstructorForAuth(db, logger, cfg.SecretKey)
-	upload := handlers.NewDbConstructorForUpload(db, logger)
+	upload := handlers.NewDbConstructorForUpload(db, logger, storage)
 	handler := middleware.RequestId(mux)
 	authMiddleWare := middleware.AuthenticationMiddleware(logger, cfg.SecretKey)
+
 	mux.HandleFunc("GET /healthz", handlers.Health)
 	mux.HandleFunc("POST /register", usr.CreateUser)
 	mux.HandleFunc("POST /login", usr.SignIn)

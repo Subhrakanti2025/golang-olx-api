@@ -9,17 +9,20 @@ import (
 
 	"github.com/Subhrakanti2025/golang-olx-api/internal/httpx"
 	"github.com/Subhrakanti2025/golang-olx-api/internal/middleware"
+	"github.com/Subhrakanti2025/golang-olx-api/internal/storage"
 )
 
 type dbStructForUpload struct {
-	db     *sql.DB
-	logger *slog.Logger
+	db      *sql.DB
+	logger  *slog.Logger
+	storage *storage.StoreClient
 }
 
-func NewDbConstructorForUpload(db *sql.DB, logger *slog.Logger) *dbStructForUpload {
+func NewDbConstructorForUpload(db *sql.DB, logger *slog.Logger, storage *storage.StoreClient) *dbStructForUpload {
 	return &dbStructForUpload{
-		db:     db,
-		logger: logger,
+		db:      db,
+		logger:  logger,
+		storage: storage,
 	}
 }
 
