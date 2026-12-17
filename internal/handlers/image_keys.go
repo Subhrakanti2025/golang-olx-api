@@ -7,7 +7,7 @@ import (
 )
 
 const MaxFiles = 10
-const fileSize = 5 * 1024
+const fileSize = 5 * 1024 * 1024
 const user = "user"
 const PreSignUrlExpiry time.Duration = 15 * time.Minute
 

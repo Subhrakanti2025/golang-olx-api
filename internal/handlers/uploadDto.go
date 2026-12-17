@@ -8,5 +8,7 @@ type UserFiles struct {
 	Files []File `json:"file"`
 }
 
-type PreSignUrl struct {
+type UploadFileResponse struct {
+	PreSignUrl string `json:"preSignUrl"`
+	ObjKey     string `json:"objKey"`
 }

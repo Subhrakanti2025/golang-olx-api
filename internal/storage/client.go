@@ -19,24 +19,41 @@ type StoreClient struct {
 }
 
 type StorageCfg struct {
-	AccessKeyId     string
-	AccessKeySecret string
-	AccountId       string
-	BucketName      string
+	AccessKey    string
+	AccessSecret string
+	BucketName   string
+	Region       string
+	Endpoint     string
 }
 
 func StorageConfig(ctx context.Context, cfg StorageCfg) (*StoreClient, error) {
-	strCfg, err := config.LoadDefaultConfig(ctx,
-		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(cfg.AccessKeyId, cfg.AccessKeySecret, "")),
-		config.WithRegion("auto"),
+	// storCfg, err := config.LoadDefaultConfig(ctx,
+	// 	config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(cfg.AccessKeyId, cfg.AccessKeySecret, "")),
+	// 	config.WithRegion("auto"),
+	// )
+
+	storCfg, err := config.LoadDefaultConfig(ctx,
+		config.WithCredentialsProvider(
+			credentials.NewStaticCredentialsProvider(
+				cfg.AccessKey,
+				cfg.AccessSecret,
+				"",
+			),
+		),
+		config.WithRegion(cfg.Region),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("Storage failed to load %d", err)
 	}
 
-	client := s3.NewFromConfig(strCfg, func(o *s3.Options) {
-		o.BaseEndpoint = aws.String(fmt.Sprintf("https://%s.r2.cloudflarestorage.com", cfg.AccountId))
+	// client := s3.NewFromConfig(storCfg, func(o *s3.Options) {
+	// 	o.BaseEndpoint = aws.String(fmt.Sprintf("https://%s.r2.cloudflarestorage.com", cfg.AccountId))
+	// })
+
+	client := s3.NewFromConfig(storCfg, func(o *s3.Options) {
+		o.BaseEndpoint = aws.String(cfg.Endpoint)
 	})
+
 	presignClient := s3.NewPresignClient(client)
 	storageInfo := StoreClient{
 		client:        client,

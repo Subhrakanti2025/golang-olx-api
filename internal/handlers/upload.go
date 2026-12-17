@@ -3,7 +3,6 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"log"
 	"log/slog"
 	"net/http"
@@ -56,6 +55,7 @@ func (db dbStructForUpload) UploadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	uploads := []UploadFileResponse{}
 	for _, v := range userFilesDetails.Files {
 		_, ok := imageExtension[v.ContentType]
 		if !ok {
@@ -70,14 +70,20 @@ func (db dbStructForUpload) UploadFile(w http.ResponseWriter, r *http.Request) {
 		}
 
 		key := generateUploadKey(userId, imageExtension[v.ContentType])
-		fmt.Println("key", key)
 		preSignUrl, err := db.storage.GeneratorPreSignUrl(ctx, *db.storage, key, v.ContentType, PreSignUrlExpiry, v.SizeBytes)
 		if err != nil {
 			log.Fatal("Image processing fail")
 		}
-		fmt.Println("preSignUrl", preSignUrl)
+		uploads = append(uploads, UploadFileResponse{
+			PreSignUrl: preSignUrl,
+			ObjKey:     key,
+		})
 	}
-
-	w.Write([]byte("ok"))
+	w.Header().Set("Content-Type", "application-json")
+	w.WriteHeader(http.StatusAccepted)
+	if err := json.NewEncoder(w).Encode(&uploads); err != nil {
+		db.logger.Error("Error", "request id", requestId, "error", err)
+		return
+	}
 
 }
