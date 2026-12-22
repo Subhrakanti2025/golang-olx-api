@@ -45,8 +45,7 @@ func main() {
 	if err != nil {
 		log.Fatal("Storage not load")
 	}
-	fmt.Println("storage", storage)
-	lh := handlers.NewDbConstructor(db, logger)
+	lh := handlers.NewDbConstructor(db, logger, storage)
 	usr := handlers.NewDbConstructorForAuth(db, logger, cfg.SecretKey)
 	upload := handlers.NewDbConstructorForUpload(db, logger, storage)
 	handler := middleware.RequestId(mux)

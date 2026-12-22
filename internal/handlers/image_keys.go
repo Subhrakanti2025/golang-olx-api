@@ -26,8 +26,8 @@ func generateUploadKey(userId uuid.UUID, imgExt string) string {
 	return fmt.Sprintf("%s/%s/%s.%s", userKey, userId, id, imgExt)
 }
 
-func generateImageListingKey(userId uuid.UUID, imgExt string, imageId uuid.UUID) string {
-	return fmt.Sprintf("%s/%s/%s.%s", listingKey, userId, imageId, imgExt)
+func generateImageListingKey(listingId uuid.UUID, imgExt string, imageId uuid.UUID) string {
+	return fmt.Sprintf("%s/%s/%s.%s", listingKey, listingId, imageId, imgExt)
 }
 
 func getImageId(userId uuid.UUID, imageUrl string) (uuid.UUID, string, error) {

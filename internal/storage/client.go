@@ -14,6 +14,8 @@ import (
 	"github.com/aws/smithy-go"
 )
 
+var ErrorObjNotFound = errors.New("image key not found")
+
 type StoreClient struct {
 	client        *s3.Client
 	presignClient *s3.PresignClient
@@ -87,7 +89,10 @@ func (c *StoreClient) Head(ctx context.Context, key string) (*s3.HeadObjectOutpu
 	})
 
 	if err != nil {
-
+		if isNotFound(err) {
+			return nil, ErrorObjNotFound
+		}
+		return nil, fmt.Errorf("error: %w", err)
 	}
 
 	return result, nil

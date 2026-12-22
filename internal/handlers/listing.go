@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"log/slog"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Subhrakanti2025/golang-olx-api/internal/httpx"
 	"github.com/Subhrakanti2025/golang-olx-api/internal/middleware"
+	"github.com/Subhrakanti2025/golang-olx-api/internal/storage"
 	"github.com/google/uuid"
 )
 
@@ -29,18 +31,20 @@ type ImageObj struct {
 }
 
 type dbStruct struct {
-	db     *sql.DB
-	logger *slog.Logger
+	db      *sql.DB
+	logger  *slog.Logger
+	storage *storage.StoreClient
 }
 
 // that also the example of closure factory read about this as well closure
 // func (d dbStruct) List(db *sql.DB) http.HandlerFunc {
 // 	return func(w http.ResponseWriter, r *http.Request) {
 
-func NewDbConstructor(db *sql.DB, logger *slog.Logger) *dbStruct {
+func NewDbConstructor(db *sql.DB, logger *slog.Logger, storage *storage.StoreClient) *dbStruct {
 	return &dbStruct{
-		db:     db,
-		logger: logger,
+		db:      db,
+		logger:  logger,
+		storage: storage,
 	}
 }
 func (db dbStruct) List(w http.ResponseWriter, r *http.Request) {
@@ -147,8 +151,8 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 		httpx.ValidatorError(w, http.StatusUnprocessableEntity, err.Error(), httpx.ValidationError(), validatorErr.Field)
 		return
 	}
-
-	imageSource := []ImageObj{}
+	listingId := uuid.New()
+	imagesSource := []ImageObj{}
 	for _, imgUrl := range list.ImageUrls {
 		imgId, ext, err := getImageId(userId, imgUrl)
 		if err != nil {
@@ -156,18 +160,47 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 			httpx.ValidatorError(w, http.StatusBadRequest, err.Error(), httpx.BadRequest(), "image")
 			return
 		}
-		objUrl := generateImageListingKey(userId, ext, imgId)
+		objUrl := generateImageListingKey(listingId, ext, imgId)
 
-		imageSource = append(imageSource, ImageObj{
+		imagesSource = append(imagesSource, ImageObj{
 			UploadUrl: imgUrl,
 			ObjUrl:    objUrl,
 		})
+	}
+
+	for _, imgObj := range imagesSource {
+		result, error := db.storage.Head(ctx, imgObj.UploadUrl)
+		if error != nil {
+			if errors.Is(err, storage.ErrorObjNotFound) {
+				db.logger.Error("error", "request_id", contextId, "error", storage.ErrorObjNotFound)
+				httpx.ValidatorError(w, http.StatusBadRequest, "Image url not found", httpx.BadRequest(), "image")
+				return
+			}
+
+			db.logger.Error("error", "request_id", contextId, "error", error)
+			httpx.ValidatorError(w, http.StatusBadRequest, error.Error(), httpx.BadRequest(), "image")
+			return
+		}
+
+		if *result.ContentLength <= 0 || *result.ContentLength > fileSize {
+			db.logger.Error("error", "request_id", contextId, "error", "Image length is not allowed")
+			httpx.ValidatorError(w, http.StatusBadRequest, "Image length is not allowed", httpx.BadRequest(), "image")
+			return
+		}
+
+		_, ok := imageExtension[*result.ContentType]
+		if !ok {
+			message := fmt.Sprintf("%s image extension not supported", *result.ContentType)
+			db.logger.Error("error", "request_id", contextId, "error", message)
+			httpx.ValidatorError(w, http.StatusBadRequest, message, httpx.BadRequest(), "image")
+			return
+		}
 
 	}
 
-	row := db.db.QueryRowContext(ctx, `INSERT INTO listing (title,description,price,city,user_id) 
-	VALUES ($1,$2,$3,$4,$5) 
-	RETURNING id`, list.Title, list.Description, list.Price, list.City, userId)
+	row := db.db.QueryRowContext(ctx, `INSERT INTO listing (id,title,description,price,city,user_id) 
+	VALUES ($1,$2,$3,$4,$5,$6) 
+	RETURNING id`, listingId, list.Title, list.Description, list.Price, list.City, userId)
 
 	scanErr := row.Scan(&res.Id)
 	if scanErr != nil {
