@@ -1,14 +1,18 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 	"time"
-	"uuid"
+
+	"github.com/google/uuid"
 )
 
 const MaxFiles = 10
 const fileSize = 5 * 1024 * 1024
-const user = "user"
+const userKey = "user"
+const listingKey = "listing"
 const PreSignUrlExpiry time.Duration = 15 * time.Minute
 
 var imageExtension = map[string]string{
@@ -19,5 +23,40 @@ var imageExtension = map[string]string{
 
 func generateUploadKey(userId uuid.UUID, imgExt string) string {
 	id := uuid.New()
-	return fmt.Sprintf("%s/%s/%s.%s", user, userId, id, imgExt)
+	return fmt.Sprintf("%s/%s/%s.%s", userKey, userId, id, imgExt)
+}
+
+func generateImageListingKey(userId uuid.UUID, imgExt string, imageId uuid.UUID) string {
+	return fmt.Sprintf("%s/%s/%s.%s", listingKey, userId, imageId, imgExt)
+}
+
+func getImageId(userId uuid.UUID, imageUrl string) (uuid.UUID, string, error) {
+	prefix := fmt.Sprintf("%s/%s/", userKey, userId)
+
+	after, ok := strings.CutPrefix(imageUrl, prefix)
+	if !ok {
+		return uuid.Nil, "", errors.New("invalid image path")
+	}
+
+	imageIdString, ext, ok := strings.Cut(after, ".")
+	if !ok || !allowedExtension(ext) {
+		return uuid.Nil, "", errors.New("invalid image extension")
+	}
+
+	imageId, err := uuid.Parse(imageIdString)
+	if err != nil {
+		return uuid.Nil, "", fmt.Errorf("invalid image ID: %w", err)
+	}
+
+	return imageId, ext, nil
+}
+
+func allowedExtension(imageExt string) bool {
+	for _, ext := range imageExtension {
+		if ext == imageExt {
+			return true
+		}
+	}
+
+	return false
 }

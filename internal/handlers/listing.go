@@ -8,10 +8,10 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
-	"uuid"
 
 	"github.com/Subhrakanti2025/golang-olx-api/internal/httpx"
 	"github.com/Subhrakanti2025/golang-olx-api/internal/middleware"
+	"github.com/google/uuid"
 )
 
 type listing struct {
@@ -21,6 +21,11 @@ type listing struct {
 	Price       int       `json:"price"`
 	City        string    `json:"city"`
 	CreatedAt   time.Time `json:"created_at"`
+}
+
+type ImageObj struct {
+	UploadUrl string `json:"upload_url"`
+	ObjUrl    string `json:"obj_url"`
 }
 
 type dbStruct struct {
@@ -142,6 +147,24 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 		httpx.ValidatorError(w, http.StatusUnprocessableEntity, err.Error(), httpx.ValidationError(), validatorErr.Field)
 		return
 	}
+
+	imageSource := []ImageObj{}
+	for _, imgUrl := range list.ImageUrls {
+		imgId, ext, err := getImageId(userId, imgUrl)
+		if err != nil {
+			db.logger.Error("error", "request_id", contextId, "error", err)
+			httpx.ValidatorError(w, http.StatusBadRequest, err.Error(), httpx.BadRequest(), "image")
+			return
+		}
+		objUrl := generateImageListingKey(userId, ext, imgId)
+
+		imageSource = append(imageSource, ImageObj{
+			UploadUrl: imgUrl,
+			ObjUrl:    objUrl,
+		})
+
+	}
+
 	row := db.db.QueryRowContext(ctx, `INSERT INTO listing (title,description,price,city,user_id) 
 	VALUES ($1,$2,$3,$4,$5) 
 	RETURNING id`, list.Title, list.Description, list.Price, list.City, userId)

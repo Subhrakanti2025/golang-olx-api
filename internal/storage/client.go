@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go"
 )
 
 type StoreClient struct {
@@ -76,4 +78,28 @@ func (c *StoreClient) GeneratorPreSignUrl(context context.Context, cfg StoreClie
 	}
 
 	return presignResult.URL, nil
+}
+
+func (c *StoreClient) Head(ctx context.Context, key string) (*s3.HeadObjectOutput, error) {
+	result, err := c.client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(c.bucketName),
+		Key:    aws.String(key),
+	})
+
+	if err != nil {
+
+	}
+
+	return result, nil
+}
+
+func isNotFound(err error) bool {
+	var apiError smithy.APIError
+	if errors.As(err, &apiError) {
+		switch apiError.ErrorCode() {
+		case "NotFound", "NoSuchKey":
+			return true
+		}
+	}
+	return false
 }

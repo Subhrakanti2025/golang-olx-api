@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"uuid"
 
 	"github.com/Subhrakanti2025/golang-olx-api/internal/httpx"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 )
 
 type AuthClaims struct {

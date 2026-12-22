@@ -7,10 +7,11 @@ import (
 )
 
 type CreateListingRequest struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Price       int    `json:"price"`
-	City        string `json:"city"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Price       int      `json:"price"`
+	City        string   `json:"city"`
+	ImageUrls   []string `json:"image_urls"`
 }
 
 type SendRequestForCreateListing struct {
