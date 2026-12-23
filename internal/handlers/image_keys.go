@@ -13,6 +13,7 @@ const MaxFiles = 10
 const fileSize = 5 * 1024 * 1024
 const userKey = "user"
 const listingKey = "listing"
+const convertedImageExt = "jpg"
 const PreSignUrlExpiry time.Duration = 15 * time.Minute
 
 var imageExtension = map[string]string{
@@ -21,13 +22,16 @@ var imageExtension = map[string]string{
 	"image/webp": "webp",
 }
 
+func generateImageKey(imageId uuid.UUID) string {
+	return fmt.Sprintf("%s.%s", userKey, imageId, convertedImageExt)
+}
 func generateUploadKey(userId uuid.UUID, imgExt string) string {
 	id := uuid.New()
 	return fmt.Sprintf("%s/%s/%s.%s", userKey, userId, id, imgExt)
 }
 
-func generateImageListingKey(listingId uuid.UUID, imgExt string, imageId uuid.UUID) string {
-	return fmt.Sprintf("%s/%s/%s.%s", listingKey, listingId, imageId, imgExt)
+func generateImageListingKey(listingId uuid.UUID, imageId uuid.UUID) string {
+	return fmt.Sprintf("%s/%s/%s", listingKey, listingId, generateImageKey(imageId))
 }
 
 func getImageId(userId uuid.UUID, imageUrl string) (uuid.UUID, string, error) {

@@ -153,15 +153,16 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 	}
 	listingId := uuid.New()
 	imagesSource := []ImageObj{}
+	imagesKey := []string{}
 	for _, imgUrl := range list.ImageUrls {
-		imgId, ext, err := getImageId(userId, imgUrl)
+		imgId, _, err := getImageId(userId, imgUrl)
 		if err != nil {
 			db.logger.Error("error", "request_id", contextId, "error", err)
 			httpx.ValidatorError(w, http.StatusBadRequest, err.Error(), httpx.BadRequest(), "image")
 			return
 		}
-		objUrl := generateImageListingKey(listingId, ext, imgId)
-
+		objUrl := generateImageListingKey(listingId, imgId)
+		imagesKey = append(imagesKey, generateImageKey(imgId))
 		imagesSource = append(imagesSource, ImageObj{
 			UploadUrl: imgUrl,
 			ObjUrl:    objUrl,
@@ -197,14 +198,32 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 		}
 
 	}
+	tx, txError := db.db.BeginTx(ctx, nil)
+	if txError != nil {
+		db.logger.Error("error", "request_id", contextId, "error", "Transaction  commit failed")
+		httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.InternalServerError())
+		return
+	}
 
-	row := db.db.QueryRowContext(ctx, `INSERT INTO listing (id,title,description,price,city,user_id) 
+	defer tx.Rollback()
+	for index, imgKey := range imagesKey {
+		tx.ExecContext(ctx, `INSERT INTO images (listing_id,object_key,position)
+		VALUES ($1,$2,$3)`, listingId, imgKey, index)
+	}
+
+	row := tx.QueryRowContext(ctx, `INSERT INTO listing (id,title,description,price,city,user_id) 
 	VALUES ($1,$2,$3,$4,$5,$6) 
 	RETURNING id`, listingId, list.Title, list.Description, list.Price, list.City, userId)
 
 	scanErr := row.Scan(&res.Id)
 	if scanErr != nil {
 		db.logger.Error("error", "request id", contextId, "error", scanErr)
+		httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.ListingNotFound())
+		return
+	}
+
+	if txCommitError := tx.Commit(); txCommitError != nil {
+		db.logger.Error("error", "request id", contextId, "error", "Commit failed")
 		httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.ListingNotFound())
 		return
 	}
