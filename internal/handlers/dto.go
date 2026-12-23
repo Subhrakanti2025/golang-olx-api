@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"strings"
+	"time"
 	"uuid"
 )
 
@@ -14,8 +15,11 @@ type CreateListingRequest struct {
 	ImageUrls   []string `json:"image_urls"`
 }
 
-type SendRequestForCreateListing struct {
-	Id uuid.UUID `json:"id"`
+type CreateListingResponse struct {
+	Id        uuid.UUID `json:"id"`
+	Title     string    `json:"title"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type ValidatorError struct {

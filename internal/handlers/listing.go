@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Subhrakanti2025/golang-olx-api/internal/httpx"
+	"github.com/Subhrakanti2025/golang-olx-api/internal/jobs"
 	"github.com/Subhrakanti2025/golang-olx-api/internal/middleware"
 	"github.com/Subhrakanti2025/golang-olx-api/internal/storage"
 	"github.com/google/uuid"
@@ -23,11 +24,6 @@ type listing struct {
 	Price       int       `json:"price"`
 	City        string    `json:"city"`
 	CreatedAt   time.Time `json:"created_at"`
-}
-
-type ImageObj struct {
-	UploadUrl string `json:"upload_url"`
-	ObjUrl    string `json:"obj_url"`
 }
 
 type dbStruct struct {
@@ -137,7 +133,7 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var list CreateListingRequest
-	var res SendRequestForCreateListing
+	var res CreateListingResponse
 	err := json.NewDecoder(r.Body).Decode(&list)
 	if err != nil {
 		db.logger.Error("error", "request id", contextId, "error", err)
@@ -152,7 +148,7 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	listingId := uuid.New()
-	imagesSource := []ImageObj{}
+	imagesSource := []jobs.ImageSourceObj{}
 	imagesKey := []string{}
 	for _, imgUrl := range list.ImageUrls {
 		imgId, _, err := getImageId(userId, imgUrl)
@@ -163,7 +159,7 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 		}
 		objUrl := generateImageListingKey(listingId, imgId)
 		imagesKey = append(imagesKey, generateImageKey(imgId))
-		imagesSource = append(imagesSource, ImageObj{
+		imagesSource = append(imagesSource, jobs.ImageSourceObj{
 			UploadUrl: imgUrl,
 			ObjUrl:    objUrl,
 		})
@@ -206,19 +202,41 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	defer tx.Rollback()
-	for index, imgKey := range imagesKey {
-		tx.ExecContext(ctx, `INSERT INTO images (listing_id,object_key,position)
-		VALUES ($1,$2,$3)`, listingId, imgKey, index)
-	}
 
 	row := tx.QueryRowContext(ctx, `INSERT INTO listing (id,title,description,price,city,user_id) 
 	VALUES ($1,$2,$3,$4,$5,$6) 
-	RETURNING id`, listingId, list.Title, list.Description, list.Price, list.City, userId)
+	RETURNING id,title,status,created_at`, listingId, list.Title, list.Description, list.Price, list.City, userId)
 
-	scanErr := row.Scan(&res.Id)
+	scanErr := row.Scan(&res.Id, &res.Title, &res.Status, &res.CreatedAt)
 	if scanErr != nil {
 		db.logger.Error("error", "request id", contextId, "error", scanErr)
 		httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.ListingNotFound())
+		return
+	}
+
+	for index, imgKey := range imagesKey {
+		_, imgInsertError := tx.ExecContext(ctx, `INSERT INTO images (listing_id,object_key,position)
+		VALUES ($1,$2,$3)`, listingId, imgKey, int16(index))
+		if imgInsertError != nil {
+			db.logger.Error("error", "request_id", contextId, "error", imgInsertError)
+			httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.InternalServerError())
+			return
+		}
+	}
+
+	jobsPayload, marshalError := json.Marshal(jobs.ProcessImagePayload{
+		ListingID: listingId,
+		Sources:   imagesSource,
+	})
+	if marshalError != nil {
+		db.logger.Error("error", "request_id", contextId, "error", marshalError)
+		httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.InternalServerError())
+		return
+	}
+	_, jobsInsertError := tx.ExecContext(ctx, `INSERT INTO jobs (kind,payload) VALUES ($1,$2)`, jobs.KindProcessImage, jobsPayload)
+	if jobsInsertError != nil {
+		db.logger.Error("error", "request_id", contextId, "error", jobsInsertError)
+		httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.InternalServerError())
 		return
 	}
 
@@ -227,6 +245,8 @@ func (db dbStruct) CreateList(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "Something went wrong", httpx.ListingNotFound())
 		return
 	}
+	db.logger.Info("info", "listing id", res.Id, "info", "successfully")
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	if err := json.NewEncoder(w).Encode(res); err != nil {

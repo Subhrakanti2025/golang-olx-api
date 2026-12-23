@@ -23,7 +23,7 @@ var imageExtension = map[string]string{
 }
 
 func generateImageKey(imageId uuid.UUID) string {
-	return fmt.Sprintf("%s.%s", userKey, imageId, convertedImageExt)
+	return fmt.Sprintf("%s.%s", imageId, convertedImageExt)
 }
 func generateUploadKey(userId uuid.UUID, imgExt string) string {
 	id := uuid.New()
