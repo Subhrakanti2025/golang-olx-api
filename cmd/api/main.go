@@ -14,6 +14,7 @@ import (
 	"github.com/Subhrakanti2025/golang-olx-api/internal/handlers"
 	"github.com/Subhrakanti2025/golang-olx-api/internal/middleware"
 	"github.com/Subhrakanti2025/golang-olx-api/internal/storage"
+	"github.com/Subhrakanti2025/golang-olx-api/internal/worker"
 )
 
 func main() {
@@ -48,6 +49,8 @@ func main() {
 	lh := handlers.NewDbConstructor(db, logger, storage)
 	usr := handlers.NewDbConstructorForAuth(db, logger, cfg.SecretKey)
 	upload := handlers.NewDbConstructorForUpload(db, logger, storage)
+	worker := worker.NewDbConstructorForWorker(db, logger, storage)
+	go worker.Run()
 	handler := middleware.RequestId(mux)
 	authMiddleWare := middleware.AuthenticationMiddleware(logger, cfg.SecretKey)
 
