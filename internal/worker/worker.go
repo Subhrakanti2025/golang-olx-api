@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -22,9 +23,17 @@ func NewDbConstructorForWorker(db *sql.DB, logger *slog.Logger, storage *storage
 	}
 }
 
-func (db *dbStruct) Run() {
+func (db *dbStruct) Run(ctx context.Context) {
 	for {
 		fmt.Println("worker running...")
-
+		db.claimAndProcess(ctx)
 	}
+}
+
+func (db *dbStruct) claimAndProcess(ctx context.Context) (bool, error) {
+	db.db.QueryRowContext(ctx, `
+	// here we have to write the query
+	
+	`)
+	return false, nil
 }

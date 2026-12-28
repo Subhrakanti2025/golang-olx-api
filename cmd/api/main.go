@@ -50,7 +50,7 @@ func main() {
 	usr := handlers.NewDbConstructorForAuth(db, logger, cfg.SecretKey)
 	upload := handlers.NewDbConstructorForUpload(db, logger, storage)
 	worker := worker.NewDbConstructorForWorker(db, logger, storage)
-	go worker.Run()
+	go worker.Run(context.TODO())
 	handler := middleware.RequestId(mux)
 	authMiddleWare := middleware.AuthenticationMiddleware(logger, cfg.SecretKey)
 
