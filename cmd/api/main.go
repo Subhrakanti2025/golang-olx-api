@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	// 1. MARSHAL: Go Struct -> JSON ([]byte)
+	// 2. UNMARSHAL: JSON ([]byte) -> Go Struct
+
 	// "password":"Subhra@123" for all users
 
 	// why w is not pointer and why r is pointer

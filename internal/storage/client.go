@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"time"
 
@@ -96,6 +97,29 @@ func (c *StoreClient) Head(ctx context.Context, key string) (*s3.HeadObjectOutpu
 	}
 
 	return result, nil
+}
+
+func (c *StoreClient) GetImage(ctx context.Context, key string) ([]byte, error) {
+	result, err := c.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(c.bucketName),
+		Key:    aws.String(key),
+	})
+
+	if err != nil {
+		if isNotFound(err) {
+			return nil, ErrorObjNotFound
+		}
+		return nil, fmt.Errorf("failed to get object: %w", err)
+	}
+
+	defer result.Body.Close()
+
+	imageData, err := io.ReadAll(result.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read image: %w", err)
+	}
+
+	return imageData, nil
 }
 
 func isNotFound(err error) bool {
