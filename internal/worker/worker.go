@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -11,18 +12,22 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Subhrakanti2025/golang-olx-api/internal/jobs"
+	"github.com/Subhrakanti2025/golang-olx-api/internal/normalize"
 	"github.com/Subhrakanti2025/golang-olx-api/internal/storage"
 )
 
 const (
 	maxAttempts = 10
 	sleepTime   = time.Second * 30
+	maxHeight   = 2085
+	maxWidth    = 2085
+	Quality     = 85
 )
 
 var ErrPermanent = errors.New("Unwanted error")
 
 func permanentF(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", fmt.Sprintf(format, args...))
+	return fmt.Errorf("%w: %s", ErrPermanent, fmt.Sprintf(format, args...))
 }
 
 type dbStruct struct {
@@ -105,7 +110,7 @@ func (db dbStruct) process(id uuid.UUID, kind string, payload jobs.ProcessImageP
 
 func (db dbStruct) imageProcess(id uuid.UUID, kind string, payload jobs.ProcessImagePayload, ctx context.Context) ([][]byte, error) {
 	// use for memory uses make create predefine memory where normal slice dynamic its allocate bigger memory when slice grow automatically
-	finalImages := make([][]byte, 0, len(payload.Sources))
+	normalizeImage := make([][]byte, 0, len(payload.Sources))
 	for _, source := range payload.Sources {
 		imageSource, err := db.storage.GetImage(ctx, source.UploadUrl)
 		if err != nil {
@@ -116,9 +121,16 @@ func (db dbStruct) imageProcess(id uuid.UUID, kind string, payload jobs.ProcessI
 			}
 			return nil, fmt.Errorf("get upload %q: %w", source.UploadUrl, err)
 		}
-		finalImages = append(finalImages, imageSource)
+
+		normalizeSrc, normalizeErr := normalize.NormalizeImage(bytes.NewReader(imageSource), maxWidth, maxHeight, Quality)
+
+		if normalizeErr != nil {
+			return nil, permanentF("normalize error %q: %v", source.UploadUrl, err)
+		}
+
+		normalizeImage = append(normalizeImage, normalizeSrc)
 	}
-	return finalImages, nil
+	return normalizeImage, nil
 }
 
 func (db dbStruct) FinalizeListingJob(id uuid.UUID, kind string, payload jobs.ProcessImagePayload, ctx context.Context, status string) error {
