@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -52,6 +53,11 @@ func NewDbConstructorForWorker(db *sql.DB, logger *slog.Logger, storage *storage
 
 func (db *dbStruct) Run(ctx context.Context) {
 	for {
+		if ctx.Err() != nil {
+			db.logger.Info("worker shutting down")
+			return
+		}
+
 		fmt.Println("worker running...")
 		isNoRow, err := db.claimAndProcess(ctx)
 		if isNoRow {
@@ -96,44 +102,125 @@ func (db *dbStruct) claimAndProcess(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	processErr := db.process(process.id, process.kind, process.payload, ctx)
+	if errors.Is(processErr, ErrPermanent) || (process.attempts >= maxAttempts && processErr != nil) {
+		db.deadLetter(process.id, process.kind, process.payload, ctx)
+		return false, processErr
+	}
+	if processErr != nil {
+		_, err := db.db.ExecContext(ctx, `UPDATE jobs SET last_error=$1 WHERE id =$2`, processErr.Error(), process.id)
+		if err != nil {
+			db.logger.Error("error", "err", err)
+		}
+		return false, processErr
+	}
 	return false, nil
 }
 
-func (db dbStruct) process(id uuid.UUID, kind string, payload jobs.ProcessImagePayload, ctx context.Context) {
+func (db *dbStruct) deadLetter(
+	id uuid.UUID,
+	kind string,
+	payload []byte,
+	ctx context.Context,
+) {
+	listingId, ok := db.listingIdFind(kind, payload)
+	if !ok {
+		_, err := db.db.ExecContext(ctx, `DELETE FROM jobs WHERE id =$1`, id)
+		if err != nil {
+			db.logger.Error("failed to delete job", "job_id", id, "kind", kind, "error", err)
+		}
+		return
+	}
+
+	err := db.FinalizeListingJob(id, kind, listingId, ctx, "reject")
+	if err != nil {
+		db.logger.Error("listing update error", "error", err)
+	}
+
+}
+
+func (db *dbStruct) listingIdFind(
+	kind string,
+	payload []byte,
+) (uuid.UUID, bool) {
 	switch kind {
 	case jobs.KindProcessImage:
-		db.imageProcess(id, kind, payload, ctx)
+		var p jobs.ProcessImagePayload
+
+		if err := json.Unmarshal(payload, &p); err != nil {
+			return uuid.Nil, false
+		}
+
+		if p.ListingID == uuid.Nil {
+			return uuid.Nil, false
+		}
+
+		return p.ListingID, true
+
 	default:
-		permanentF("%s type of job not found", kind)
+		return uuid.Nil, false
 	}
 }
 
-func (db dbStruct) imageProcess(id uuid.UUID, kind string, payload jobs.ProcessImagePayload, ctx context.Context) ([][]byte, error) {
+func (db *dbStruct) process(
+	id uuid.UUID,
+	kind string,
+	payload []byte,
+	ctx context.Context,
+) error {
+	switch kind {
+	case jobs.KindProcessImage:
+		var p jobs.ProcessImagePayload
+
+		unmarshalErr := json.Unmarshal(payload, &p)
+		if unmarshalErr != nil {
+			return permanentF("unmarshal err %v", unmarshalErr)
+		}
+
+		return db.imageProcess(id, kind, p, ctx)
+
+	default:
+		return permanentF("%s type of job not found", kind)
+	}
+}
+
+func (db *dbStruct) imageProcess(id uuid.UUID, kind string, payload jobs.ProcessImagePayload, ctx context.Context) error {
 	// use for memory uses make create predefine memory where normal slice dynamic its allocate bigger memory when slice grow automatically
 	normalizeImage := make([][]byte, 0, len(payload.Sources))
 	for _, source := range payload.Sources {
 		imageSource, err := db.storage.GetImage(ctx, source.UploadUrl)
 		if err != nil {
 			if errors.Is(err, storage.ErrorObjNotFound) {
+				// add logger
 				// reject listing as well delete jobs because image source not found in storage
-				return nil, db.FinalizeListingJob(id, kind, payload, ctx, "reject")
+				return db.FinalizeListingJob(id, kind, payload.ListingID, ctx, "reject")
 
 			}
-			return nil, fmt.Errorf("get upload %q: %w", source.UploadUrl, err)
+			return fmt.Errorf("get upload %q: %w", source.UploadUrl, err)
 		}
 
 		normalizeSrc, normalizeErr := normalize.NormalizeImage(bytes.NewReader(imageSource), maxWidth, maxHeight, Quality)
 
 		if normalizeErr != nil {
-			return nil, permanentF("normalize error %q: %v", source.UploadUrl, err)
+			return permanentF("normalize error %q: %v", source.UploadUrl, normalizeErr)
 		}
 
 		normalizeImage = append(normalizeImage, normalizeSrc)
 	}
-	return normalizeImage, nil
+
+	for index, img := range normalizeImage {
+		storePromoteErr := db.storage.PutImage(ctx, payload.Sources[index].ObjUrl, bytes.NewReader(img))
+
+		if storePromoteErr != nil {
+			// delete what listing
+			return fmt.Errorf("put %w", storePromoteErr)
+		}
+	}
+	// ready make it constant
+	return db.FinalizeListingJob(id, kind, payload.ListingID, ctx, "ready")
 }
 
-func (db dbStruct) FinalizeListingJob(id uuid.UUID, kind string, payload jobs.ProcessImagePayload, ctx context.Context, status string) error {
+func (db *dbStruct) FinalizeListingJob(id uuid.UUID, kind string, listingId uuid.UUID, ctx context.Context, status string) error {
 	tx, err := db.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("transaction error: %w", err)
@@ -141,7 +228,7 @@ func (db dbStruct) FinalizeListingJob(id uuid.UUID, kind string, payload jobs.Pr
 	defer tx.Rollback()
 	_, updateErr := tx.ExecContext(ctx, `
 	UPDATE listing SET status = $1 WHERE id = $2;
-	`, status, payload.ListingID)
+	`, status, listingId)
 	if updateErr != nil {
 		return fmt.Errorf("Update err %w", updateErr)
 	}

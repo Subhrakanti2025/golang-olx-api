@@ -122,6 +122,23 @@ func (c *StoreClient) GetImage(ctx context.Context, key string) ([]byte, error) 
 	return imageData, nil
 }
 
+func (c *StoreClient) PutImage(
+	ctx context.Context,
+	key string,
+	body io.Reader,
+) error {
+	_, err := c.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(c.bucketName),
+		Key:    aws.String(key),
+		Body:   body,
+	})
+
+	if err != nil {
+		return fmt.Errorf("failed to put image %q: %w", key, err)
+	}
+
+	return nil
+}
 func isNotFound(err error) bool {
 	var apiError smithy.APIError
 	if errors.As(err, &apiError) {
